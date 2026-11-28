@@ -436,3 +436,7 @@ Muchos enlaces de Mega traen el contenido comprimido y repartido en partes. Ahor
   solo deben salir conexiones a los servidores/nodos/pares eD2k/Kad que hayas puesto.
 - **Piezas:** `MotorEd2k.kt` (sesión, servidores, Kad, búsqueda, descargas y reanudación), `ServidorEd2k.kt` (servidor local por partes), `Ed2kActivity.kt` (interfaz), integración en `PlaybackService` (`abrirEd2k`),
   `MainActivity` (botón y enlaces), `AndroidManifest.xml` (esquema `ed2k`).
+
+## 0.10.1 — Arreglo de compilación en eD2k
+
+- **Arreglo:** `MotorEd2k.kt` no compilaba: `it.port` → `it.puerto` al importar `server.met` (el campo de `Ed2kServidor` es `puerto`) y `c.size()` → `c.size` (en Kotlin, `Container` de jed2k expone `size` como propiedad).
