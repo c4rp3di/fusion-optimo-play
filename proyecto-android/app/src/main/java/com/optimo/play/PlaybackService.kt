@@ -120,6 +120,17 @@ class PlaybackService : Service() {
     /** Nombre de la carpeta de Mega («» si el enlace es un archivo suelto): es la carpeta raíz al guardar. */
     @Volatile var megaRaiz: String = ""
     private var megaGuardadoObj: MegaGuardado? = null
+    // ---- enlaces eD2k (ed2k://|file|…): se descargan con el motor jed2k y se reproducen mientras bajan
+    private var ed2kSrv: ServidorEd2k? = null
+    /** La descarga eD2k que está sonando (null si la fuente no es eD2k). */
+    @Volatile var ed2kDescarga: Ed2kDescarga? = null
+    @Volatile private var genEd2k = 0
+    @Volatile private var ed2kOrigen: String? = null
+    private var ed2kUsando = false
+    private var hiloEd2k: Thread? = null
+    private var oyenteEd2k: (() -> Unit)? = null
+    private var ultimaNotifEd2k = 0L
+    val esEd2k: Boolean get() = ed2kOrigen != null
     /** Archivos comprimidos (RAR, ZIP, 7z…) del enlace de Mega, con todas sus partes. */
     @Volatile var megaPaquetes: List<MegaPaquete> = emptyList()
     /** Hay paquetes y nada que reproducir directamente: la actividad enseña la lista para elegir qué hacer. */
@@ -215,6 +226,7 @@ class PlaybackService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         primerPlano()
+        if (intent?.getBooleanExtra("ed2k", false) == true) vigilarEd2k()
         when (intent?.action) {
             A_PLAYPAUSE -> alternar()
             A_ADELANTE -> saltar(10_000)
@@ -230,6 +242,9 @@ class PlaybackService : Service() {
         try { unregisterReceiver(ruidoso) } catch (e: Exception) { /* nada */ }
         hiloTorrent?.interrupt()
         cerrarMega()
+        cerrarEd2k()
+        oyenteEd2k?.let { MotorEd2k.existente()?.oyentes?.remove(it) }
+        oyenteEd2k = null
         volverALocal(false)
         destruirReproductor()
         liberarBloqueos()
@@ -271,6 +286,7 @@ class PlaybackService : Service() {
         hiloTorrent?.interrupt()
         motor.cerrar()
         cerrarMega()
+        cerrarEd2k()
         limpiarCola()
         error = null
         errorMega = null
@@ -293,7 +309,8 @@ class PlaybackService : Service() {
         titulo = f.titulo
         claveRep = f.uri
         val mega = MegaEnlace.esMega(f.uri)
-        esTorrent = !mega && (f.uri.startsWith("magnet:", true) || Utiles.esArchivoTorrent(f.uri) ||
+        val ed2k = Ed2kEnlace.esEd2k(f.uri)
+        esTorrent = !mega && !ed2k && (f.uri.startsWith("magnet:", true) || Utiles.esArchivoTorrent(f.uri) ||
             esContenidoTorrent(f.uri))
         if (!esTorrent) {
             // Los torrents se anotan cuando se sabe qué archivo suena (prepararArchivo).
@@ -304,6 +321,8 @@ class PlaybackService : Service() {
         crearReproductor()
         if (mega) {
             abrirMega(f)
+        } else if (ed2k) {
+            abrirEd2k(f)
         } else if (esTorrent) {
             abrirTorrent(f)
         } else if (puedeSerLista(f.uri)) {
@@ -1773,6 +1792,8 @@ class PlaybackService : Service() {
         hiloTorrent?.interrupt()
         megaGuardadoObj?.cancelarTodo()
         extractorObj?.cancelarTodo()
+        cerrarEd2k()
+        MotorEd2k.existente()?.let { if (it.pendientes() > 0) it.detenerTodo() else it.pararSiInactivo() }
         motor.cerrar()
         destruirReproductor()
         liberarBloqueos()
@@ -1892,7 +1913,7 @@ class PlaybackService : Service() {
 
     fun hayGuardadoPendiente(): Boolean =
         (esTorrent && motor.pendientesGuardar() > 0) || (megaGuardadoObj?.pendientes() ?: 0) > 0 ||
-            (extractorObj?.pendientes() ?: 0) > 0
+            (extractorObj?.pendientes() ?: 0) > 0 || (MotorEd2k.existente()?.pendientes() ?: 0) > 0
 
     /** Espacio libre donde se descarga (la caché de la app). */
     fun espacioLibre(): Long = cacheDir.usableSpace
@@ -1934,7 +1955,7 @@ class PlaybackService : Service() {
     /** «2 archivos · 37 %» para la notificación. */
     fun resumenGuardado(): String {
         if (!esTorrent) {
-            return listOf(megaGuardadoObj?.resumen() ?: "", extractorObj?.resumen() ?: "")
+            return listOf(megaGuardadoObj?.resumen() ?: "", extractorObj?.resumen() ?: "", MotorEd2k.existente()?.resumen() ?: "")
                 .filter { it.isNotEmpty() }.joinToString(" · ")
         }
         val g = motor.pendientesGuardar()
@@ -2024,6 +2045,145 @@ class PlaybackService : Service() {
                 if (mp != null) notificar()
             }
         }
+    }
+
+    // ---------------------------------------------------------------- eD2k
+
+    /** Se entera de los avances de las descargas eD2k (notificación con el progreso y cierre del servicio al acabar). */
+    private fun vigilarEd2k() {
+        if (oyenteEd2k != null) return
+        val m = MotorEd2k.obtener(this)
+        val o: () -> Unit = {
+            val ahora = System.currentTimeMillis()
+            // Con descargas en marcha, como mucho cada 1,5 s; al acabar, siempre (para poder cerrar el servicio).
+            if (!hayGuardadoPendiente() || ahora - ultimaNotifEd2k > 1500) {
+                ultimaNotifEd2k = ahora
+                main.post {
+                    notificar()
+                    if (!hayGuardadoPendiente()) alTerminarGuardadoMega()
+                }
+            }
+        }
+        oyenteEd2k = o
+        m.oyentes.add(o)
+    }
+
+    private fun cerrarEd2k() {
+        genEd2k++
+        hiloEd2k?.interrupt()
+        hiloEd2k = null
+        ed2kSrv?.detener()
+        ed2kSrv = null
+        ed2kDescarga = null
+        ed2kOrigen = null
+        if (ed2kUsando) {
+            ed2kUsando = false
+            MotorEd2k.existente()?.let {
+                it.usar(-1)
+                it.pararSiInactivo()
+            }
+        }
+    }
+
+    /**
+     * Abre un enlace ed2k://|file|…: pone la descarga en marcha (o recoge la que ya hay), espera a tener el principio (y el final en los
+     * formatos con el índice al final, como MP4 o AVI) y reproduce mientras baja por un servidor local que solo entrega partes completas.
+     * Si el archivo ya está copiado en Descargas, reproduce esa copia.
+     */
+    private fun abrirEd2k(f: Fuente) {
+        val gen = ++genEd2k
+        ed2kOrigen = f.uri
+        val enl = Ed2kEnlace.analizar(f.uri)
+        if (enl == null || enl.type != org.dkf.jed2k.EMuleLink.LinkType.FILE) {
+            estado = ""
+            error = if (enl == null) "Enlace ed2k no válido" else "Este enlace ed2k es de servidores o nodos: ábrelo desde eD2k"
+            return
+        }
+        val nombre = enl.stringValue
+        val tam = enl.numberValue
+        val hash = enl.hash
+        estado = "Iniciando eD2k…"
+        val t = Thread {
+            try {
+                val motor = MotorEd2k.obtener(this)
+                if (!ed2kUsando) {
+                    motor.usar(+1)
+                    ed2kUsando = true
+                }
+                val err = motor.arrancar()
+                if (err != null) throw IllegalStateException(err)
+                vigilarEd2k()
+                val previa = motor.buscarDescarga(hash.toString())
+                // Ya copiada a Descargas: se reproduce esa copia (sin red).
+                val ruta = previa?.rutaDescargas
+                if (ruta != null) {
+                    val g = Exportar.listar(this).firstOrNull { it.ruta == ruta }
+                    if (g != null) {
+                        main.post {
+                            if (gen != genEd2k) return@post
+                            estado = ""
+                            titulo = nombre
+                            ajustes.registrar(f.uri, nombre)
+                            crearReproductor()
+                            reproducir(g.uri.toString(), f)
+                        }
+                        return@Thread
+                    }
+                }
+                if (motor.servidores().isEmpty() && !motor.nodosGuardados) {
+                    throw IllegalStateException("No hay servidores ni nodos Kad: añade o importa alguno en eD2k › Servidores y Kad")
+                }
+                val d = previa ?: motor.descargar(nombre, tam, hash)
+                if (motor.estado(d).pausada) motor.pausar(d, false)
+                val ultima = Ed2kPartes.numPartes(tam) - 1
+                val necesitaFinal = Ed2kPartes.necesitaElFinal(nombre) && ultima > 0
+                var pedidoFinal = false
+                while (true) {
+                    if (gen != genEd2k) return@Thread
+                    d.error?.let { throw IllegalStateException(it) }
+                    val e = motor.estado(d)
+                    val tienePrimera = d.terminada || e.partes.getOrNull(0) == true
+                    val tieneFinal = !necesitaFinal || d.terminada || e.partes.getOrNull(ultima) == true
+                    if (tienePrimera && tieneFinal) break
+                    if (tienePrimera && necesitaFinal && !pedidoFinal) {
+                        motor.sugerirParte(d, ultima)
+                        pedidoFinal = true
+                    }
+                    estado = if (e.pares == 0) {
+                        "eD2k: buscando fuentes… (" + motor.estadoServidor + ")"
+                    } else {
+                        "eD2k: " + e.pares + " fuente(s) · " + Utiles.tam(e.velocidad.toLong()) + "/s · preparando " +
+                            (if (!tienePrimera) "el principio" else "el final") + " (" + (e.progreso * 100).toInt() + " %)"
+                    }
+                    Thread.sleep(500)
+                }
+                val srv = ServidorEd2k(motor) { m -> error = m }
+                val url = srv.url(d)
+                main.post {
+                    if (gen != genEd2k) {
+                        srv.detener()
+                        return@post
+                    }
+                    ed2kSrv = srv
+                    ed2kDescarga = d
+                    estado = ""
+                    titulo = nombre
+                    ajustes.registrar(f.uri, nombre)
+                    crearReproductor()
+                    reproducir(url, f)
+                }
+            } catch (e: InterruptedException) {
+                // Cancelado por otra apertura.
+            } catch (e: Exception) {
+                RegistroMega.error("eD2k: abrir " + nombre, e)
+                if (gen == genEd2k) {
+                    estado = ""
+                    error = e.message ?: e.javaClass.simpleName
+                }
+            }
+        }
+        hiloEd2k = t
+        t.start()
     }
 
     // ---------------------------------------------------------------- paquetes comprimidos de Mega
