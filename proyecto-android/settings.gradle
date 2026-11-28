@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 rootProject.name = 'OptimoPlay'
 
 include ':app'
+include ':jed2k'
