@@ -1,0 +1,9 @@
+// Núcleo ED2K/Kad de jed2k (Apache-2.0), recortado: solo depende del JDK. Ver AUDITORIA.md y tools/recortar_core_jed2k.py.
+plugins {
+    id 'java-library'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
