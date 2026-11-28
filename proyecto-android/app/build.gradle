@@ -12,8 +12,8 @@ android {
         // libtorrent4j exige Android 9 (API 28) o superior.
         minSdk 28
         targetSdk 34
-        versionCode 45
-        versionName '0.9.5'
+        versionCode 46
+        versionName '0.10.0'
 
         // Solo los ABI de moviles reales: recorta el peso de libVLC y libtorrent4j.
         ndk {
@@ -69,6 +69,9 @@ dependencies {
     // Motor 7-Zip (RAR/RAR5, 7z, ZIP, partes .001, con contraseña y volúmenes) para los archivos comprimidos de Mega.
     // 2.03 trae las librerias nativas alineadas a 16 KB (hace falta en Android 15+ con paginas de 16 KB).
     implementation 'com.github.omicronapps:7-Zip-JBinding-4Android:Release-16.02-2.03'
+
+    // Núcleo ED2K/Kad (módulo propio, solo depende del JDK).
+    implementation project(':jed2k')
 
     // Chromecast (Google Cast). Solo lo usan CastGoogle.kt y CastOpciones.kt.
     implementation 'com.google.android.gms:play-services-cast-framework:21.5.0'
