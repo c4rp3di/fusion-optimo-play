@@ -159,11 +159,11 @@ object Utiles {
     fun primerEnlace(texto: String?): String? {
         if (texto == null) return null
         val v = Regex(
-            "(magnet:\\?\\S+|https?://\\S+|(?:www\\.)?mega\\.(?:nz|io|co\\.nz)/\\S+)",
+            "(magnet:\\?\\S+|ed2k://\\S+|https?://\\S+|(?:www\\.)?mega\\.(?:nz|io|co\\.nz)/\\S+)",
             RegexOption.IGNORE_CASE
         ).find(texto)?.value ?: return null
         // «mega.nz/file/…» sin esquema (así se suele copiar): se completa.
-        return if (v.startsWith("magnet:", true) || v.startsWith("http", true)) v else "https://$v"
+        return if (v.startsWith("magnet:", true) || v.startsWith("ed2k:", true) || v.startsWith("http", true)) v else "https://$v"
     }
 
     fun esArchivoTorrent(uri: String): Boolean {
@@ -175,6 +175,7 @@ object Utiles {
     fun nombreDe(ctx: Context, uri: String): String {
         try {
             if (MegaEnlace.esMega(uri)) return "Mega" // el nombre real se conoce al consultar el enlace
+            if (Ed2kEnlace.esEd2k(uri)) return Ed2kEnlace.analizar(uri)?.stringValue ?: "eD2k"
             if (uri.startsWith("magnet:", true)) {
                 val m = Regex("[?&]dn=([^&]+)", RegexOption.IGNORE_CASE).find(uri)
                 if (m != null) return URLDecoder.decode(m.groupValues[1], "UTF-8")
