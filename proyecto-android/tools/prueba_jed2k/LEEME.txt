@@ -1,0 +1,9 @@
+Pruebas en ejecución (JDK 21, sin red) del módulo jed2k tal como lo usa Optimo Play:
+
+  javac -proc:none -d /tmp/j ../../jed2k/src/main/java/**/*.java        (o: find ../../jed2k/src -name '*.java')
+  javac -proc:none -cp /tmp/j -d out Prueba.java Reanudar.java Kad.java ApiCheck.java
+  java -cp /tmp/j:out Prueba      # enlaces ed2k, nodes.dat, server.met, selector de partes con el parche, sesión con una descarga
+  java -cp /tmp/j:out Reanudar    # guardar los datos de reanudación, leerlos y recrear la descarga
+  java -cp /tmp/j:out Kad         # id de Kad, nodes.dat, estado guardado y recargado
+  (ApiCheck.java solo compila: replica una a una las llamadas que hace el código Kotlin al núcleo, para detectar firmas equivocadas)
+nodes.dat y server.met son los de prueba del repositorio original (ejecutar desde esta carpeta).
