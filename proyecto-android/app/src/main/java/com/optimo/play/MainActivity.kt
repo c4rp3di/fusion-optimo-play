@@ -105,6 +105,10 @@ class MainActivity : Activity() {
         bDesc.text = "Descargas"
         bDesc.setOnClickListener { startActivity(Intent(this, DescargasActivity::class.java)) }
         fila3.addView(bDesc, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val bEd2k = Button(this)
+        bEd2k.text = "eD2k"
+        bEd2k.setOnClickListener { startActivity(Intent(this, Ed2kActivity::class.java)) }
+        fila3.addView(bEd2k, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         raiz.addView(fila3)
 
         val rec = TextView(this)
@@ -154,6 +158,14 @@ class MainActivity : Activity() {
         val t = Utiles.primerEnlace(texto) ?: texto
         if (t.isEmpty()) {
             Toast.makeText(this, "Pega una URL, un magnet o un enlace de Mega", Toast.LENGTH_SHORT).show()
+            return
+        }
+        // Los enlaces ed2k:// (archivo, servidor, listas) los gestiona la pantalla de eD2k, que pregunta qué hacer con cada uno.
+        if (Ed2kEnlace.esEd2k(t)) {
+            val i = Intent(this, Ed2kActivity::class.java)
+            i.action = Intent.ACTION_VIEW
+            i.data = Uri.parse(t)
+            startActivity(i)
             return
         }
         // Enlace de Mega protegido pegado junto con su «Contraseña: xxx»: se pasa ya; si no, el reproductor la pide.
