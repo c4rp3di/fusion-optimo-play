@@ -410,3 +410,29 @@ Muchos enlaces de Mega traen el contenido comprimido y repartido en partes. Ahor
 - **Validación:** `tools/prueba_redireccion/` levanta un servidor http que redirige a un https con certificado propio (con una segunda redirección relativa) y ejecuta en Java real el comportamiento **anterior**
   (código 301, «no es lista») y el **nuevo** (200, lista); también el reintento 403 → VLC. Además se comprobó con la URL real que responde `https://…` con tipo `audio/x-mpegurl`.
 - **Sin verificar:** no se pudo probar en un móvil con esa lista concreta. Si tras esto sigue sin abrir, el aviso de arriba dirá por qué (código HTTP o error de conexión/certificado).
+
+## 0.10.0 — eD2k: enlaces `ed2k://`, descarga, reproducir mientras baja y buscador
+
+- **Qué es:** pantalla **eD2k** (botón en la pantalla de inicio) con **Buscar**, **Descargas** y **Servidores y Kad**. Funciona con el núcleo de **jed2k** (Apache-2.0) incluido como módulo `jed2k/`,
+  recortado y auditado (`jed2k/AUDITORIA.md`, `tools/recortar_core_jed2k.py`): solo depende del JDK, sin telemetría, sin anuncios, sin HTTP, sin UPnP ni código GPL/LGPL.
+- **Sin cuentas ni descargas automáticas:** Optimo **no trae servidores ni nodos**: los pones tú (**Servidores y Kad**: añadir `dirección:puerto`, importar un `server.met`/`nodes.dat` de un **archivo** o de una
+  dirección **HTTPS**, o con enlaces `ed2k://|server|…|/`, `|serverlist|https://…|/`, `|nodeslist|https://…|/`; las direcciones que no son HTTPS se rechazan). Nada se contacta por su cuenta.
+- **Enlaces `ed2k://|file|nombre|tamaño|hash|/`:** se abren desde la pantalla de inicio (pegando el enlace), con «Compartir», o desde el navegador (Optimo se registra como app para `ed2k://`). Pregunta si
+  **reproducir mientras baja** o **solo descargar**.
+- **Buscador:** por palabras, en el servidor conectado y en Kad a la vez. Resultados sin repetidos (si llega del servidor y de Kad, el que más fuentes tenga), ordenados por fuentes, con tamaño y fuentes completas.
+  Al tocar uno: reproducir mientras baja · solo descargar · copiar el enlace ed2k.
+- **Reproducir mientras baja:** el núcleo descarga **en orden desde la primera parte** (9,28 MB cada una, README del proyecto original aparte: el código real pide en orden). Un servidor local (`ServidorEd2k.kt`)
+  entrega a libVLC **solo partes ya verificadas**; si hay un salto de posición, sugiere al motor seguir desde esa parte y espera a que llegue. Antes de empezar espera al **principio** (y al **final** en MP4/MOV/AVI,
+  que llevan el índice ahí). Si no hay velocidad suficiente se verá cargando: eD2k no es streaming.
+- **Descargas:** van a la carpeta de la app y, al terminar, se **copian a Descargas/OptimoPlay/eD2k** (y salen en la pantalla *Descargas*). Se **reanudan** tras cerrar la app (datos de reanudación por descarga + estado de Kad
+  guardado). En segundo plano usan la misma notificación que Mega/torrents («Seguir en segundo plano»); cancelar desde el reproductor **pausa** (no borra) y se puede reanudar en eD2k › Descargas.
+- **Solo descarga:** no publica ni sube archivos (el núcleo responde cerrando la conexión a las peticiones de otros). Por eso los demás te darán menos prioridad en sus colas, y sin puertos abiertos tendrás «ID bajo» (menos fuentes).
+- **Privacidad:** los servidores y otros usuarios ven tu IP, como en los torrents; los servidores ven lo que buscas. Añade solo los que te fíes. Hay archivos mal etiquetados o con virus.
+- **Arreglo del núcleo:** `EMuleLink` decodifica el enlace **dos veces** y rechazaba nombres con «%» (p. ej. «100% real»): los enlaces de archivo se analizan en `Ed2kEnlace.analizar` (comprobado en ejecución).
+- **Validación (JDK 21, en este entorno, sin red):** `tools/prueba_jed2k/` — enlaces, `nodes.dat` (200 contactos), `server.met`, el parche del selector de partes, una sesión real (añadir/pausar/reanudar/quitar descarga y parar limpiamente),
+  **guardar y recrear los datos de reanudación**, Kad (id, nodes.dat, estado guardado y recargado) y `ApiCheck.java`, que replica las llamadas del código Kotlin al núcleo y compila sin errores de firma.
+- **Sin verificar (no hay red ni Android aquí):** el código Kotlin (`MotorEd2k`, `ServidorEd2k`, `Ed2kActivity` y la parte del servicio) no se ha compilado ni ejecutado; **no se ha probado una descarga real** contra servidores/pares eD2k ni la
+  reproducción mientras baja. La red eD2k/Kad está muy reducida: conseguir un servidor y nodos que funcionen es lo primero que hay que probar. Tras compilar, conviene mirar el tráfico con un cortafuegos por app:
+  solo deben salir conexiones a los servidores/nodos/pares eD2k/Kad que hayas puesto.
+- **Piezas:** `MotorEd2k.kt` (sesión, servidores, Kad, búsqueda, descargas y reanudación), `ServidorEd2k.kt` (servidor local por partes), `Ed2kActivity.kt` (interfaz), integración en `PlaybackService` (`abrirEd2k`),
+  `MainActivity` (botón y enlaces), `AndroidManifest.xml` (esquema `ed2k`).
