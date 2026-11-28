@@ -260,7 +260,7 @@ class MotorEd2k private constructor(private val ctx: Context) {
         for (e in met.servers) {
             val host = e.host
             if (host.isNullOrBlank() || e.port !in 1..65535) continue
-            if (lista.any { it.host.equals(host, true) && it.port == e.port }) continue
+            if (lista.any { it.host.equals(host, true) && it.puerto == e.port }) continue
             lista.add(Ed2kServidor(host, e.port, e.name ?: ""))
             nuevos++
         }
@@ -306,7 +306,7 @@ class MotorEd2k private constructor(private val ctx: Context) {
                 val c = Container.makeInt(NodeEntry::class.java)
                 c.get(leLe(estado.readBytes()))
                 t.addEntries(ArrayList(c))
-                cargado = c.size() > 0
+                cargado = c.size > 0
             } catch (e: Exception) {
                 estado.delete()
             }
