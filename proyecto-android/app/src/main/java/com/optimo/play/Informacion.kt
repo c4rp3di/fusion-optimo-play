@@ -132,6 +132,7 @@ object Informacion {
             s.hayCanales -> "Lista de canales M3U (" + s.canales.size + " canales)"
             s.esTorrent -> "Torrent (se reproduce desde un servidor local)"
             s.esMega -> "Mega (se descifra en el móvil y se sirve desde un servidor local)"
+            s.esEd2k -> "eD2k (se baja con el motor jed2k y se reproduce mientras baja, desde un servidor local)"
             uri.startsWith("content:", true) -> "Archivo del dispositivo"
             uri.startsWith("file:", true) -> "Archivo del dispositivo"
             esRed(uri) && PlayerUtilTipo.esManifiesto(uri) -> "Red · manifiesto HLS/DASH"
