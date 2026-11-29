@@ -205,14 +205,55 @@ class Ed2kActivity : Activity() {
                 override fun getItem(position: Int): Any = descargas[position]
                 override fun getItemId(position: Int): Long = position.toLong()
                 override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-                    val v = convertView ?: layoutInflater.inflate(android.R.layout.simple_list_item_2, parent, false)
+                    val v = convertView as? LinearLayout ?: LinearLayout(this@Ed2kActivity).also { fila ->
+                        fila.orientation = LinearLayout.VERTICAL
+                        fila.addView(layoutInflater.inflate(android.R.layout.simple_list_item_2, fila, false))
+                        fila.addView(MapaPartes(this@Ed2kActivity).also { m ->
+                            m.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10)).also { lp ->
+                                lp.setMargins(dp(16), 0, dp(16), 0)
+                            }
+                        })
+                        fila.addView(TextView(this@Ed2kActivity).also { t ->
+                            t.textSize = 12f
+                            t.setPadding(dp(16), dp(2), dp(16), dp(8))
+                        })
+                    }
                     val d = descargas[position]
                     v.findViewById<TextView>(android.R.id.text1).text = d.nombre
                     v.findViewById<TextView>(android.R.id.text2).text = textoEstado(d)
+                    val mapa = v.getChildAt(1) as MapaPartes
+                    val info = v.getChildAt(2) as TextView
+                    val enCurso = d.error == null && !d.terminada && !d.copiando && d.rutaDescargas == null
+                    val partes = if (enCurso) motor.estado(d).partes else BooleanArray(0)
+                    if (partes.isEmpty()) {
+                        mapa.visibility = View.GONE
+                        info.visibility = View.GONE
+                    } else {
+                        mapa.partes = partes
+                        mapa.visibility = View.VISIBLE
+                        info.text = textoReproduccion(d, partes)
+                        info.visibility = View.VISIBLE
+                    }
                     return v
                 }
             }
         }
+    }
+
+    /** Cuánto se puede reproducir ya: las partes completas seguidas desde el principio (y la final, en los formatos con el índice al final). */
+    private fun textoReproduccion(d: Ed2kDescarga, partes: BooleanArray): String {
+        var seguidas = 0
+        while (seguidas < partes.size && partes[seguidas]) seguidas++
+        val hechas = partes.count { it }
+        val seguidosBytes = minOf(seguidas.toLong() * Ed2kPartes.PARTE, d.tam)
+        val parteFinal = partes.isNotEmpty() && partes[partes.size - 1]
+        val resumen = "Partes: " + hechas + "/" + partes.size + " · seguidas desde el inicio: " + seguidas + " (" + Utiles.tam(seguidosBytes) + ")"
+        val veredicto = when {
+            seguidas == 0 -> "✗ Aún no se puede reproducir: falta la primera parte."
+            Ed2kPartes.necesitaElFinal(d.nombre) && !parteFinal -> "◐ Falta la parte final (el índice del vídeo): puede que no arranque aún."
+            else -> "✓ Ya se puede reproducir hasta los " + Utiles.tam(seguidosBytes) + " (luego se pararía esperando más partes)."
+        }
+        return resumen + "\n" + veredicto
     }
 
     private fun textoEstado(d: Ed2kDescarga): String {
@@ -561,5 +602,33 @@ class Ed2kActivity : Activity() {
             "• Los demás usuarios y los servidores ven tu dirección IP, como en los torrents.\n" +
             "• Hay archivos mal etiquetados o con virus: desconfía de los ejecutables."
         AlertDialog.Builder(this).setTitle("Estado de eD2k").setMessage(txt).setPositiveButton("Cerrar", null).show()
+    }
+}
+
+/** Barra con una casilla por parte: verde = completa, gris = falta. Si hay más partes que píxeles, mezcla (verde claro = parcial). */
+class MapaPartes(c: Context) : View(c) {
+    var partes: BooleanArray = BooleanArray(0)
+        set(v) {
+            field = v
+            invalidate()
+        }
+    private val p = android.graphics.Paint()
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val n = partes.size
+        val w = width
+        val h = height.toFloat()
+        p.color = Color.parseColor("#444444")
+        canvas.drawRect(0f, 0f, w.toFloat(), h, p)
+        if (n == 0 || w == 0) return
+        for (x in 0 until w) {
+            val a = (x.toLong() * n / w).toInt()
+            val b = maxOf(a + 1, ((x + 1).toLong() * n / w).toInt()).coerceAtMost(n)
+            var hechas = 0
+            for (i in a until b) if (partes[i]) hechas++
+            if (hechas == 0) continue
+            p.color = if (hechas == b - a) Color.parseColor("#2ECC71") else Color.parseColor("#1E7A46")
+            canvas.drawRect(x.toFloat(), 0f, x + 1f, h, p)
+        }
     }
 }
