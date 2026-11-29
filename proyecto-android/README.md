@@ -440,3 +440,8 @@ Muchos enlaces de Mega traen el contenido comprimido y repartido en partes. Ahor
 ## 0.10.1 — Arreglo de compilación en eD2k
 
 - **Arreglo:** `MotorEd2k.kt` no compilaba: `it.port` → `it.puerto` al importar `server.met` (el campo de `Ed2kServidor` es `puerto`) y `c.size()` → `c.size` (en Kotlin, `Container` de jed2k expone `size` como propiedad).
+
+## 0.10.2 — eD2k: mapa de partes y aviso de si ya se puede reproducir
+
+- **Novedad:** cada descarga en curso muestra una barra con una casilla por parte (verde = completa, gris = falta) y debajo cuántas partes hay y cuántas **seguidas desde el inicio**.
+- **Veredicto:** indica si ya se puede reproducir (primera parte completa) y avisa en mp4/mov/avi/m4v/3gp/divx de que falta la parte final, donde está el índice del vídeo.
