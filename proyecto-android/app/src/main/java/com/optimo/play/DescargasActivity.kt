@@ -18,13 +18,15 @@ import android.widget.Toast
  */
 class DescargasActivity : Activity() {
 
-    private class Fila(val cabecera: String?, val archivo: ArchivoGuardado?, val carpeta: List<ArchivoGuardado>)
+    private class Fila(val cabecera: String?, val archivo: ArchivoGuardado?, val carpeta: List<ArchivoGuardado>, val clave: String = "")
 
     private lateinit var resumen: TextView
     private lateinit var lista: ListView
     private lateinit var btnDup: Button
     private var todos: List<ArchivoGuardado> = emptyList()
     private var filas: List<Fila> = emptyList()
+    /** Carpetas desplegadas (por defecto todas están plegadas, para reducir ruido). */
+    private val abiertas = HashSet<String>()
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -62,7 +64,11 @@ class DescargasActivity : Activity() {
         raiz.addView(btnDup)
 
         lista = ListView(this)
-        lista.setOnItemClickListener { _, _, i, _ -> filas.getOrNull(i)?.let { alPulsar(it) } }
+        // Toque en una carpeta: plegar/desplegar. Pulsación larga en una carpeta: reproducir o borrar. Toque en un archivo: su menú.
+        lista.setOnItemClickListener { _, _, i, _ ->
+            val f = filas.getOrNull(i) ?: return@setOnItemClickListener
+            if (f.archivo == null) alternar(f.clave) else alPulsar(f)
+        }
         lista.setOnItemLongClickListener { _, _, i, _ ->
             filas.getOrNull(i)?.let { alPulsar(it) }
             true
@@ -100,20 +106,30 @@ class DescargasActivity : Activity() {
         val salida = ArrayList<Fila>()
         for ((carpeta, archivos) in todos.groupBy { it.sub }.entries.sortedWith { a, b -> Utiles.comparaNatural(a.key, b.key) }) {
             val ordenados = archivos.sortedWith { a, b -> Utiles.comparaNatural(a.nombre, b.nombre) }
+            val abierta = abiertas.contains(carpeta)
             salida.add(
                 Fila(
-                    "📁 " + (if (carpeta.isEmpty()) "(carpeta principal)" else carpeta) + "  ·  " +
+                    (if (abierta) "▼ 📁 " else "▶ 📁 ") + (if (carpeta.isEmpty()) "(carpeta principal)" else carpeta) + "  ·  " +
                         archivos.size + " · " + Utiles.tam(archivos.sumOf { it.tam }),
-                    null, ordenados
+                    null, ordenados, carpeta
                 )
             )
-            for (a in ordenados) salida.add(Fila(null, a, ordenados))
+            if (abierta) for (a in ordenados) salida.add(Fila(null, a, ordenados, carpeta))
         }
         filas = salida
         lista.adapter = ArrayAdapter(
             this, android.R.layout.simple_list_item_1,
             salida.map { it.cabecera ?: ("      " + it.archivo!!.nombre + "  ·  " + Utiles.tam(it.archivo.tam)) }
         )
+    }
+
+    private fun alternar(clave: String) {
+        if (!abiertas.remove(clave)) abiertas.add(clave)
+        // Se conserva el punto de la lista en que estabas.
+        val pos = lista.firstVisiblePosition
+        val off = lista.getChildAt(0)?.top ?: 0
+        pintar()
+        lista.setSelectionFromTop(pos, off)
     }
 
     private fun alPulsar(f: Fila) {
