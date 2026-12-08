@@ -293,7 +293,9 @@ class RetransmisionHls(
                     nota = "la lista cambió: " + l.problema
                     break
                 }
-                if (siguiente < 0) siguiente = maxOf(l.seq, l.seq + l.segs.size - 2)
+                // Un directo empieza por el borde (los 2 últimos segmentos); un vídeo bajo demanda (con #EXT-X-ENDLIST)
+                // empieza por el primer segmento. Si no, el vídeo arrancaba casi al final y se cortaba enseguida.
+                if (siguiente < 0) siguiente = if (l.fin) l.seq else maxOf(l.seq, l.seq + l.segs.size - 2)
                 if (siguiente < l.seq) siguiente = l.seq
                 var nuevo = false
                 while (activo && siguiente < l.seq + l.segs.size) {
