@@ -445,3 +445,8 @@ Muchos enlaces de Mega traen el contenido comprimido y repartido en partes. Ahor
 
 - **Novedad:** cada descarga en curso muestra una barra con una casilla por parte (verde = completa, gris = falta) y debajo cuántas partes hay y cuántas **seguidas desde el inicio**.
 - **Veredicto:** indica si ya se puede reproducir (primera parte completa) y avisa en mp4/mov/avi/m4v/3gp/divx de que falta la parte final, donde está el índice del vídeo.
+
+## 0.10.3 — DLNA: vídeos HLS bajo demanda empezaban casi al final
+
+- **Arreglo:** al enviar a una tele DLNA un enlace HLS (`.m3u8`) de un vídeo normal (con `#EXT-X-ENDLIST`), `RetransmisionHls` empezaba por los dos últimos segmentos (pensado para directos) y el vídeo acababa enseguida. Ahora los vídeos bajo demanda empiezan por el primer segmento; los directos siguen igual.
+- **Sin verificar:** no se ha compilado ni probado con una tele real.
