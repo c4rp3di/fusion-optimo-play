@@ -450,3 +450,9 @@ Muchos enlaces de Mega traen el contenido comprimido y repartido en partes. Ahor
 
 - **Arreglo:** al enviar a una tele DLNA un enlace HLS (`.m3u8`) de un vídeo normal (con `#EXT-X-ENDLIST`), `RetransmisionHls` empezaba por los dos últimos segmentos (pensado para directos) y el vídeo acababa enseguida. Ahora los vídeos bajo demanda empiezan por el primer segmento; los directos siguen igual.
 - **Sin verificar:** no se ha compilado ni probado con una tele real.
+
+## 0.10.4 — Descargas: carpetas plegables
+
+- **Novedad:** en *Descargas* las carpetas aparecen plegadas (▶) y se despliegan (▼) al tocarlas, para reducir ruido. Se recuerda cuáles tienes abiertas mientras la pantalla siga viva, y al plegar/desplegar la lista conserva su posición.
+- **Cambio:** el menú de la carpeta (reproducir / borrar) pasa a la **pulsación larga** sobre ella. Tocar un archivo sigue abriendo su menú.
+- **Sin verificar:** no se ha compilado ni probado en un móvil.
