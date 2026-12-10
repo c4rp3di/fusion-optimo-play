@@ -66,6 +66,7 @@ object CastGoogle {
         private var cliente: RemoteMediaClient? = null
         private var vivo = true
         private var haSonado = false
+        private var tSono = 0L
         private var registrado = false
 
         private val progreso = RemoteMediaClient.ProgressListener { pos, dur ->
@@ -106,10 +107,17 @@ object CastGoogle {
             val ms = c.mediaStatus ?: return
             val st = ms.playerState
             val sonando = st == MediaStatus.PLAYER_STATE_PLAYING
+            if (sonando && !haSonado) tSono = System.currentTimeMillis()
             if (sonando) haSonado = true
-            val fin = st == MediaStatus.PLAYER_STATE_IDLE && haSonado && ms.idleReason == MediaStatus.IDLE_REASON_FINISHED
+            val idleFin = st == MediaStatus.PLAYER_STATE_IDLE && haSonado && ms.idleReason == MediaStatus.IDLE_REASON_FINISHED
+            val durKnown = if (c.streamDuration > 0) c.streamDuration else est.durMs
+            // Terminar a los pocos segundos de empezar un vídeo largo no es «terminó»: no pudo leerlo, o el punto de inicio no era válido.
+            val pronto = idleFin && System.currentTimeMillis() - tSono < 25_000L && (durKnown <= 0L || durKnown > 45_000L)
+            val fin = idleFin && !pronto
             val error = if (st == MediaStatus.PLAYER_STATE_IDLE && ms.idleReason == MediaStatus.IDLE_REASON_ERROR)
-                "El Chromecast no pudo reproducir esto (formato no compatible o no alcanza al móvil)" else null
+                "El Chromecast no pudo reproducir esto (formato no compatible o no alcanza al móvil)"
+            else if (pronto) "El Chromecast terminó nada más empezar: no pudo leer el vídeo (la dirección puede exigir cabeceras o sesión)"
+            else null
             val e = est
             est = EstadoRemoto(
                 st == MediaStatus.PLAYER_STATE_LOADING || st == MediaStatus.PLAYER_STATE_BUFFERING || (st == MediaStatus.PLAYER_STATE_IDLE && !haSonado && error == null),
@@ -133,6 +141,7 @@ object CastGoogle {
             }
             cliente = c
             haSonado = false
+            tSono = 0L
             val meta = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE)
             meta.putString(MediaMetadata.KEY_TITLE, p[2] as String)
             val ib = MediaInfo.Builder(p[0] as String)
@@ -162,7 +171,8 @@ object CastGoogle {
             val req = MediaLoadRequestData.Builder()
                 .setMediaInfo(info)
                 .setAutoplay(true)
-                .setCurrentTime(if (pos > 5000L) pos else 0L)
+                // En un directo (STREAM_TYPE_LIVE) no se salta: una posición en un directo hace que el receptor lo dé por terminado.
+                .setCurrentTime(if (!(p[3] as Boolean) && pos > 5000L) pos else 0L)
                 .apply { if (subs != null) setActiveTrackIds(longArrayOf(1L)) }
                 .build()
             c.load(req)
