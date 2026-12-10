@@ -283,6 +283,7 @@ class PlaybackService : Service() {
         sinSubsTemporal = false
         compatTemporal = false
         swAuto = false
+        texturaAuto = false
         guardarPos()
         hiloTorrent?.interrupt()
         motor.cerrar()
@@ -821,6 +822,7 @@ class PlaybackService : Service() {
         sinSubsTemporal = false
         compatTemporal = false
         swAuto = false
+        texturaAuto = false
         val lf = fuente ?: return
         val c = lista[i]
         necesitaElegirCanal = false
@@ -1061,6 +1063,8 @@ class PlaybackService : Service() {
 
     /** Se activa solo si el vídeo salió en negro con el decodificador por hardware: se reabre con CPU (software). */
     @Volatile private var swAuto = false
+    /** El reproductor debe pintar en TextureView (solo esta sesión; la lee PlayerActivity al enganchar la pantalla). */
+    @Volatile var texturaAuto = false
     @Volatile private var voutVisto = false
 
     /**
@@ -1086,10 +1090,12 @@ class PlaybackService : Service() {
             swAuto = true
             avisoUi = "Imagen en negro con el decodificador por hardware: se reabre con software"
             reproducir(u, f)
-        } else if (!ajustes.texturaVideo) {
-            // Escalón 2: ni con software hay salida de vídeo -> la superficie falla; se usa TextureView.
-            ajustes.texturaVideo = true
+        } else if (!texturaAuto) {
+            // Escalón 2: ni con software hay salida de vídeo -> se usa TextureView. Se recrea el reproductor entero
+            // (nunca se desengancha la pantalla de un reproductor que está sonando: puede bloquear libVLC).
+            texturaAuto = true
             avisoUi = "Imagen en negro: se reabre con otro modo de pantalla"
+            crearReproductor()
             reproducir(u, f)
         }
     }
