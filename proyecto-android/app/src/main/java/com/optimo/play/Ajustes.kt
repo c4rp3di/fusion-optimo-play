@@ -156,11 +156,6 @@ class Ajustes(ctx: Context) {
         return o
     }
 
-    /** Pintar el vídeo en un TextureView en vez de SurfaceView. Se activa solo si el vídeo sale en negro. */
-    var texturaVideo: Boolean
-        get() = sp.getBoolean("textura_video", false)
-        set(v) { sp.edit().putBoolean("textura_video", v).apply() }
-
     /** Orientación del reproductor: 0 automática (respeta el bloqueo de rotación del sistema), 1 horizontal, 2 vertical. */
     var orientacion: Int
         get() = sp.getInt("orient", 0)
