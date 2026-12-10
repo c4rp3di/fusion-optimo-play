@@ -282,6 +282,7 @@ class PlaybackService : Service() {
     fun abrir(f: Fuente) {
         sinSubsTemporal = false
         compatTemporal = false
+        swAuto = false
         guardarPos()
         hiloTorrent?.interrupt()
         motor.cerrar()
@@ -819,6 +820,7 @@ class PlaybackService : Service() {
         if (i !in lista.indices) return
         sinSubsTemporal = false
         compatTemporal = false
+        swAuto = false
         val lf = fuente ?: return
         val c = lista[i]
         necesitaElegirCanal = false
@@ -931,6 +933,7 @@ class PlaybackService : Service() {
     private fun destruirReproductor() {
         main.removeCallbacks(vigilanteInicio)
         main.removeCallbacks(vigilanteCanal)
+        main.removeCallbacks(vigilanteVideo)
         maestro?.detener()
         maestro = null
         hlsLocal?.liberar()
@@ -960,6 +963,7 @@ class PlaybackService : Service() {
         val m = mp ?: return
         val v = libvlc ?: return
         inicioHecho = false
+        voutVisto = false
         fuenteActiva = f
         ultimaUrl = url
         cerrarPfd()
@@ -995,7 +999,9 @@ class PlaybackService : Service() {
         } else {
             media = Media(v, uri)
         }
-        when (ajustes.decodificacion) {
+        if (swAuto) {
+            media.setHWDecoderEnabled(false, false)
+        } else when (ajustes.decodificacion) {
             1 -> media.setHWDecoderEnabled(false, false)
             2 -> media.setHWDecoderEnabled(true, true)
             else -> media.setHWDecoderEnabled(true, false)
@@ -1050,6 +1056,41 @@ class PlaybackService : Service() {
             reproducir(u, f)
         } else {
             RegistroEmision.anotar("A los 10 s el canal avanza (tiempo " + t + " ms)")
+        }
+    }
+
+    /** Se activa solo si el vídeo salió en negro con el decodificador por hardware: se reabre con CPU (software). */
+    @Volatile private var swAuto = false
+    @Volatile private var voutVisto = false
+
+    /**
+     * Audio sonando, pista de vídeo presente y libVLC sin crear nunca la salida de vídeo (evento Vout) = pantalla negra,
+     * típico de HEVC/x265 (sobre todo 10 bits) con MediaCodec. Se reintenta una vez con decodificación por software.
+     */
+    private val vigilanteVideo = Runnable {
+        val m = mp ?: return@Runnable
+        val f = fuenteActiva ?: return@Runnable
+        val u = ultimaUrl ?: return@Runnable
+        if (emisor != null || voutVisto) return@Runnable
+        try {
+            if (m.playerState == IMedia.State.Paused) return@Runnable
+            if (m.videoTracksCount <= 0) return@Runnable           // es solo audio
+            if (!m.vlcVout.areViewsAttached()) return@Runnable      // sin pantalla (segundo plano): no es un fallo
+            if (m.time <= 0L) return@Runnable
+        } catch (e: Throwable) {
+            return@Runnable
+        }
+        posReanudar = try { m.time } catch (e: Throwable) { 0L }
+        if (!swAuto && ajustes.decodificacion != 1) {
+            // Escalón 1: decodificador por hardware sin imagen -> software.
+            swAuto = true
+            avisoUi = "Imagen en negro con el decodificador por hardware: se reabre con software"
+            reproducir(u, f)
+        } else if (!ajustes.texturaVideo) {
+            // Escalón 2: ni con software hay salida de vídeo -> la superficie falla; se usa TextureView.
+            ajustes.texturaVideo = true
+            avisoUi = "Imagen en negro: se reabre con otro modo de pantalla"
+            reproducir(u, f)
         }
     }
 
@@ -1459,6 +1500,7 @@ class PlaybackService : Service() {
                         }
                     }
                     MediaPlayer.Event.Buffering -> buffering = buf
+                    MediaPlayer.Event.Vout -> if (event.voutCount > 0) voutVisto = true
                 }
             }
         }
@@ -1494,6 +1536,8 @@ class PlaybackService : Service() {
             if (retardoSubs != 0L) m.setSpuDelay(retardoSubs)
             programarSubsAuto()
             programarAudioPreferido()
+            main.removeCallbacks(vigilanteVideo)
+            main.postDelayed(vigilanteVideo, 4_000L)
         }
         actualizarSesion()
         notificar()
@@ -1549,8 +1593,10 @@ class PlaybackService : Service() {
             return
         }
         val m = mp
-        val pos = if (posForzada >= 0L) posForzada else try { m?.time ?: 0L } catch (e: Throwable) { 0L }
+        val pos0 = if (posForzada >= 0L) posForzada else try { m?.time ?: 0L } catch (e: Throwable) { 0L }
         val len = try { m?.length ?: 0L } catch (e: Throwable) { 0L }
+        // Empezar en la tele a menos de 15 s del final (o en una posición negativa) haría que la dé por terminado al instante.
+        val pos = if (pos0 < 0L || (len > 0L && pos0 >= len - 15_000L)) 0L else pos0
         val directo = if (len > 0L) false else (hayCanales || m?.isPlaying == true)
         // Si ya se emitía a esta misma pantalla (p. ej. llegaron subtítulos), se reutiliza la conexión.
         val previo = emisor
