@@ -161,6 +161,16 @@ class Ajustes(ctx: Context) {
         get() = sp.getInt("superficie", 0)
         set(v) { sp.edit().putInt("superficie", v.coerceIn(0, 2)).apply() }
 
+    /** No dejar que libVLC salte fotogramas ni descarte los tardíos (evita manchas grises/bloques en HEVC si va justo). */
+    var sinSaltos: Boolean
+        get() = sp.getBoolean("sin_saltos", true)
+        set(v) { sp.edit().putBoolean("sin_saltos", v).apply() }
+
+    /** Motor de hardware de libVLC: 0 el de por defecto, 1 MediaCodec NDK, 2 MediaCodec JNI. */
+    var motorHw: Int
+        get() = sp.getInt("motor_hw", 0)
+        set(v) { sp.edit().putInt("motor_hw", v.coerceIn(0, 2)).apply() }
+
     /** Orientación del reproductor: 0 automática (respeta el bloqueo de rotación del sistema), 1 horizontal, 2 vertical. */
     var orientacion: Int
         get() = sp.getInt("orient", 0)
