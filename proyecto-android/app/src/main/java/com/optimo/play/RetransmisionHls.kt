@@ -37,7 +37,11 @@ class RetransmisionHls(
     @Volatile private var vlc: Retransmision? = null
     @Volatile private var vlcPuerto = 0
 
-    private class Lista(val seq: Long, val segs: List<String>, val objetivo: Int, val fin: Boolean, val problema: String?)
+    private class Lista(
+        val seq: Long, val segs: List<String>, val objetivo: Int, val fin: Boolean, val problema: String?,
+        /** Empieza por el primer segmento (vídeo bajo demanda o evento) en vez de por el borde de un directo. */
+        val desdeInicio: Boolean = fin
+    )
 
     /** Arranca el servidor y devuelve el puerto en el que se sirve «/live.ts». */
     fun iniciar(): Int {
@@ -228,6 +232,8 @@ class RetransmisionHls(
         var seq = 0L
         var objetivo = 6
         var fin = false
+        var vod = false
+        var evento = false
         var problema: String? = null
         val segs = ArrayList<String>()
         for (raw in txt.lines()) {
@@ -237,6 +243,11 @@ class RetransmisionHls(
                 t.startsWith("#EXT-X-MEDIA-SEQUENCE:") -> seq = t.substringAfter(':').trim().toLongOrNull() ?: 0L
                 t.startsWith("#EXT-X-TARGETDURATION:") -> objetivo = t.substringAfter(':').trim().toIntOrNull() ?: 6
                 t.startsWith("#EXT-X-ENDLIST") -> fin = true
+                // Algunos servidores marcan el vídeo como VOD pero olvidan #EXT-X-ENDLIST: sin esto se creía un directo y empezaba casi al final.
+                t.startsWith("#EXT-X-PLAYLIST-TYPE:") -> {
+                    val v = t.substringAfter(':').trim().uppercase()
+                    if (v == "VOD") vod = true else if (v == "EVENT") evento = true
+                }
                 t.startsWith("#EXT-X-MAP") -> problema = "segmentos fMP4 (EXT-X-MAP)"
                 t.startsWith("#EXT-X-KEY") -> if (!t.contains("METHOD=NONE")) problema = "segmentos cifrados"
                 t.startsWith("#") -> { /* otra etiqueta */ }
@@ -247,7 +258,7 @@ class RetransmisionHls(
             val ext = segs[0].substringBefore('?').substringAfterLast('/').substringAfterLast('.', "").lowercase()
             if (ext in setOf("m4s", "mp4", "cmfv", "cmfa", "aac", "m4a", "vtt")) problema = "los segmentos no son .ts (." + ext + ")"
         }
-        return Lista(seq, segs, objetivo, fin, problema)
+        return Lista(seq, segs, objetivo, fin || vod, problema, fin || vod || evento)
     }
 
     // ------------------------------------------------------------------ servir
@@ -295,7 +306,13 @@ class RetransmisionHls(
                 }
                 // Un directo empieza por el borde (los 2 últimos segmentos); un vídeo bajo demanda (con #EXT-X-ENDLIST)
                 // empieza por el primer segmento. Si no, el vídeo arrancaba casi al final y se cortaba enseguida.
-                if (siguiente < 0) siguiente = if (l.fin) l.seq else maxOf(l.seq, l.seq + l.segs.size - 2)
+                if (siguiente < 0) {
+                    siguiente = if (l.desdeInicio) l.seq else maxOf(l.seq, l.seq + l.segs.size - 2)
+                    RegistroEmision.anotar(
+                        "HLS→TS empieza por el segmento " + siguiente + " de " + (l.seq + l.segs.size) + " (" +
+                            (if (l.desdeInicio) "bajo demanda: desde el principio" else "directo: por el borde") + ")"
+                    )
+                }
                 if (siguiente < l.seq) siguiente = l.seq
                 var nuevo = false
                 while (activo && siguiente < l.seq + l.segs.size) {
