@@ -84,7 +84,6 @@ class PlayerActivity : Activity() {
     private var cueObjetivo = -1L
 
     private var adjunto: MediaPlayer? = null
-    private var adjuntoTextura = false
     private var arrastrando = false
     private var capaVisible = true
     private var ocultarEn = 0L
@@ -414,15 +413,9 @@ class PlayerActivity : Activity() {
 
     private fun adjuntarSiHaceFalta() {
         val m = svc?.mp ?: return
-        val tex = aj.texturaVideo
-        if (adjunto === m && adjuntoTextura == tex) return
-        if (adjunto === m) {
-            // Mismo reproductor pero cambia el tipo de superficie: se desengancha y se vuelve a enganchar.
-            try { m.detachViews() } catch (e: Throwable) { /* nada */ }
-        }
-        m.attachViews(video, null, true, tex)
+        if (adjunto === m) return
+        m.attachViews(video, null, true, svc?.texturaAuto ?: false)
         adjunto = m
-        adjuntoTextura = tex
         m.setVideoScale(MediaPlayer.ScaleType.SURFACE_BEST_FIT)
     }
 
