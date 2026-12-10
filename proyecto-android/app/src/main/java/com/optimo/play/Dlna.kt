@@ -213,6 +213,8 @@ object Dlna {
         @Volatile private var est = EstadoRemoto(true, false, false, false, 0L, 0L, null)
         @Volatile private var vivo = true
         @Volatile private var haSonado = false
+        @Volatile private var tSono = 0L
+        @Volatile private var avisadoPronto = false
         @Volatile private var posInicial = 0L
         @Volatile private var directo = false
         @Volatile private var ultEstado = ""
@@ -258,6 +260,8 @@ object Dlna {
             this.directo = directo
             posInicial = posMs
             haSonado = false
+            tSono = 0L
+            avisadoPronto = false
             est = EstadoRemoto(true, false, false, false, 0L, 0L, null)
             ejecutor.execute {
                 try {
@@ -313,17 +317,38 @@ object Dlna {
                             RegistroEmision.anotar("Estado de la tele: " + estado + " · pos " + hms(pos) + " · dur " + hms(dur))
                         }
                         val sonando = estado == "PLAYING"
+                        if (sonando && !haSonado) tSono = System.currentTimeMillis()
                         if (sonando) haSonado = true
-                        val fin = haSonado && (estado == "STOPPED" || estado == "NO_MEDIA_PRESENT")
+                        val parado = estado == "STOPPED" || estado == "NO_MEDIA_PRESENT"
+                        // Una tele que para a los pocos segundos de empezar, casi sin avanzar, no ha «terminado» el vídeo: no ha podido leerlo
+                        // (dirección que exige cabeceras o sesión, formato que no admite) o ha saltado a una posición que no existe.
+                        val pronto = haSonado && parado && System.currentTimeMillis() - tSono < 25_000L && pos < 20_000L && (dur <= 0L || dur > 45_000L)
+                        val fin = haSonado && parado && !pronto
+                        val problema = if (pronto) "La tele paró nada más empezar: no pudo leer el vídeo (la dirección puede exigir cabeceras o sesión, o el formato no le vale)" else null
+                        if (pronto && !avisadoPronto) {
+                            avisadoPronto = true
+                            RegistroEmision.anotar("La tele paró a los " + (System.currentTimeMillis() - tSono) / 1000 + " s de empezar (pos " + hms(pos) + ", dur " + hms(dur) + "): no se da por terminado")
+                        }
                         est = EstadoRemoto(
                             estado == "TRANSITIONING" || (!haSonado && !sonando && estado != "PAUSED_PLAYBACK"),
-                            sonando, estado == "PAUSED_PLAYBACK", fin, pos, dur, null
+                            sonando, estado == "PAUSED_PLAYBACK", fin, pos, dur, problema
                         )
-                        // Reanudar por donde ibas: se salta en cuanto la tele empieza a reproducir.
+                        // Reanudar por donde ibas: en cuanto la tele empieza a reproducir y dice cuánto dura el vídeo. Si el punto cae al final
+                        // (o la tele no da duración), no se salta: la tele daría el vídeo por terminado nada más empezar.
                         if (sonando && posInicial > 5000 && !directo) {
                             val p = posInicial
-                            posInicial = 0L
-                            accion("Seek", "<InstanceID>0</InstanceID><Unit>REL_TIME</Unit><Target>" + hms(p) + "</Target>")
+                            val espera = System.currentTimeMillis() - tSono
+                            if (dur > 0L) {
+                                posInicial = 0L
+                                if (p < dur - 20_000L) {
+                                    accion("Seek", "<InstanceID>0</InstanceID><Unit>REL_TIME</Unit><Target>" + hms(p) + "</Target>")
+                                } else {
+                                    RegistroEmision.anotar("No se salta a " + hms(p) + ": la tele dice que el vídeo dura " + hms(dur))
+                                }
+                            } else if (espera > 10_000L) {
+                                posInicial = 0L
+                                RegistroEmision.anotar("No se salta a " + hms(p) + ": la tele no dice cuánto dura el vídeo")
+                            }
                         }
                     } catch (e: Exception) {
                         fallos++
