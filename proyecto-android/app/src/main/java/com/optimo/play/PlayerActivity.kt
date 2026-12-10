@@ -2069,6 +2069,8 @@ class PlayerActivity : Activity() {
         etiquetas.add("Velocidad"); acciones.add { menuVelocidad() }
         etiquetas.add("Decodificación de vídeo"); acciones.add { menuDecodificacion() }
         etiquetas.add("Superficie de vídeo"); acciones.add { menuSuperficie() }
+        etiquetas.add("Motor de hardware"); acciones.add { menuMotorHw() }
+        etiquetas.add("Saltar fotogramas (si va justo)"); acciones.add { menuSaltos() }
         if (s.hayCanales || (s.urlReproduccion ?: "").contains("m3u8", true)) {
             etiquetas.add("Calidad del vídeo (canales)"); acciones.add { menuCalidad() }
             etiquetas.add("Registro del canal"); acciones.add { Informacion.registro(this) }
@@ -2184,6 +2186,28 @@ class PlayerActivity : Activity() {
         val actual = aj.decodificacion
         lista("Decodificación de vídeo", nombres.mapIndexed { i, n -> (if (i == actual) "● " else "") + n }) {
             aj.decodificacion = it
+            aviso("Aplicando…")
+            svc?.reconstruir()
+        }
+    }
+
+    /** Si el hardware pinta bloques grises, prueba el otro motor MediaCodec de libVLC. */
+    private fun menuMotorHw() {
+        val nombres = listOf("Por defecto de libVLC", "MediaCodec NDK", "MediaCodec JNI")
+        val actual = aj.motorHw
+        lista("Motor de hardware", nombres.mapIndexed { i, n -> (if (i == actual) "● " else "") + n }) {
+            aj.motorHw = it
+            aviso("Aplicando…")
+            svc?.reconstruir()
+        }
+    }
+
+    /** «No saltar» evita las manchas grises en HEVC; «Permitir» deja que libVLC suelte fotogramas para no perder el ritmo. */
+    private fun menuSaltos() {
+        val nombres = listOf("No saltar fotogramas · recomendado si hay manchas grises", "Permitir saltarlos (comportamiento normal de libVLC)")
+        val actual = if (aj.sinSaltos) 0 else 1
+        lista("Saltar fotogramas", nombres.mapIndexed { i, n -> (if (i == actual) "● " else "") + n }) {
+            aj.sinSaltos = (it == 0)
             aviso("Aplicando…")
             svc?.reconstruir()
         }
