@@ -1008,6 +1008,17 @@ class PlaybackService : Service() {
             2 -> media.setHWDecoderEnabled(true, true)
             else -> media.setHWDecoderEnabled(true, false)
         }
+        if (ajustes.sinSaltos) {
+            media.addOption(":no-skip-frames")
+            media.addOption(":no-drop-late-frames")
+            media.addOption(":avcodec-skip-frame=0")
+            media.addOption(":avcodec-skip-idct=0")
+            media.addOption(":avcodec-skiploopfilter=0")
+        }
+        if (!swAuto && ajustes.decodificacion != 1 && ajustes.motorHw != 0) {
+            val motor = if (ajustes.motorHw == 1) "mediacodec_ndk" else "mediacodec_jni"
+            media.addOption(":codec=" + motor + (if (ajustes.decodificacion == 2) ",none" else ",all"))
+        }
         if (uri.scheme == "http" || uri.scheme == "https") {
             media.addOption(":network-caching=2500")
             for (o in ajustes.opcionesCalidad(false)) media.addOption(o)
