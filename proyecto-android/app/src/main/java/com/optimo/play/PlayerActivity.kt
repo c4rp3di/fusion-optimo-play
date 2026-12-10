@@ -414,7 +414,12 @@ class PlayerActivity : Activity() {
     private fun adjuntarSiHaceFalta() {
         val m = svc?.mp ?: return
         if (adjunto === m) return
-        m.attachViews(video, null, true, svc?.texturaAuto ?: false)
+        val textura = when (aj.superficie) {
+            1 -> false
+            2 -> true
+            else -> svc?.texturaAuto ?: false
+        }
+        m.attachViews(video, null, true, textura)
         adjunto = m
         m.setVideoScale(MediaPlayer.ScaleType.SURFACE_BEST_FIT)
     }
@@ -2063,6 +2068,7 @@ class PlayerActivity : Activity() {
         }
         etiquetas.add("Velocidad"); acciones.add { menuVelocidad() }
         etiquetas.add("Decodificación de vídeo"); acciones.add { menuDecodificacion() }
+        etiquetas.add("Superficie de vídeo"); acciones.add { menuSuperficie() }
         if (s.hayCanales || (s.urlReproduccion ?: "").contains("m3u8", true)) {
             etiquetas.add("Calidad del vídeo (canales)"); acciones.add { menuCalidad() }
             etiquetas.add("Registro del canal"); acciones.add { Informacion.registro(this) }
@@ -2178,6 +2184,21 @@ class PlayerActivity : Activity() {
         val actual = aj.decodificacion
         lista("Decodificación de vídeo", nombres.mapIndexed { i, n -> (if (i == actual) "● " else "") + n }) {
             aj.decodificacion = it
+            aviso("Aplicando…")
+            svc?.reconstruir()
+        }
+    }
+
+    /** Si un vídeo sale en negro aunque suene el audio y cambiar la decodificación no basta, prueba «TextureView». */
+    private fun menuSuperficie() {
+        val nombres = listOf(
+            "Automática (SurfaceView; cambia sola si sale en negro)",
+            "SurfaceView",
+            "TextureView · prueba esto si sale en negro"
+        )
+        val actual = aj.superficie
+        lista("Superficie de vídeo", nombres.mapIndexed { i, n -> (if (i == actual) "● " else "") + n }) {
+            aj.superficie = it
             aviso("Aplicando…")
             svc?.reconstruir()
         }
