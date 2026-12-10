@@ -456,3 +456,17 @@ Muchos enlaces de Mega traen el contenido comprimido y repartido en partes. Ahor
 - **Novedad:** en *Descargas* las carpetas aparecen plegadas (▶) y se despliegan (▼) al tocarlas, para reducir ruido. Se recuerda cuáles tienes abiertas mientras la pantalla siga viva, y al plegar/desplegar la lista conserva su posición.
 - **Cambio:** el menú de la carpeta (reproducir / borrar) pasa a la **pulsación larga** sobre ella. Tocar un archivo sigue abriendo su menú.
 - **Sin verificar:** no se ha compilado ni probado en un móvil.
+
+## 0.10.5 — Emisión a la tele: más defensas contra «Terminó» nada más empezar
+
+Partiendo del arreglo de la 0.10.3 (HLS bajo demanda empezaba por los 2 últimos segmentos), se cierran las demás formas en que un vídeo podía «terminar» al llegar a la tele:
+
+- **HLS sin `#EXT-X-ENDLIST`:** una lista con `#EXT-X-PLAYLIST-TYPE:VOD` (algunos servidores omiten el `ENDLIST`) se trataba como directo y empezaba casi al final. Ahora **VOD** empieza por el primer segmento **y se da por acabada** al enviarlos;
+  **EVENT** empieza por el primero y sigue esperando segmentos nuevos. Se anota en el registro de emisión por dónde empieza y por qué.
+- **«Terminó» solo si terminó de verdad (DLNA y Chromecast):** si la tele pasa a *parada/terminado* a los pocos segundos de empezar (menos de 25 s), sin avanzar (<20 s de posición) y en un vídeo largo (>45 s o de duración desconocida),
+  ya **no** se muestra «Terminó en la tele»: sale un error («paró nada más empezar: no pudo leer el vídeo…») y queda en el registro. Los clips cortos y los finales reales siguen dándose por terminados.
+- **Salto de reanudación (DLNA):** solo se hace cuando la tele ha dicho cuánto dura el vídeo y el punto cae antes de los últimos 20 s; si la tele no da duración, se omite tras 10 s (antes saltaba a ciegas). Una posición con desfase (p. ej. tiempos de 10 h en TS) ya no manda la tele al final.
+- **Chromecast:** en un **directo** (`STREAM_TYPE_LIVE`) ya no se manda posición de inicio (el receptor lo daba por terminado).
+- **Posición de inicio (`emitirA`):** nunca cae a menos de 15 s del final ni es negativa.
+- **Validación:** `tools/prueba_emision.py` modela el inicio HLS (directo, VOD con ENDLIST, VOD sin ENDLIST, EVENT), la clasificación «terminó / paró enseguida», el salto de reanudación y la posición de inicio, con casos de prueba.
+- **Sin verificar:** no se ha compilado ni probado con una tele real. Si una tele sigue parando enseguida, ahora lo dice como error y el **registro de emisión** (⋮ › Información) muestra por qué (estado, posición, duración y cuándo paró).
