@@ -156,6 +156,11 @@ class Ajustes(ctx: Context) {
         return o
     }
 
+    /** Superficie de vídeo: 0 automática (SurfaceView; pasa a TextureView si sale en negro), 1 SurfaceView, 2 TextureView. */
+    var superficie: Int
+        get() = sp.getInt("superficie", 0)
+        set(v) { sp.edit().putInt("superficie", v.coerceIn(0, 2)).apply() }
+
     /** Orientación del reproductor: 0 automática (respeta el bloqueo de rotación del sistema), 1 horizontal, 2 vertical. */
     var orientacion: Int
         get() = sp.getInt("orient", 0)
